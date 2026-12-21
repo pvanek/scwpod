@@ -47,8 +47,16 @@ Recommended: create a dedicated IAM application for scwpod with an API key, and
 give it a policy scoped to the organization that grants only **read-only**
 permission sets for Serverless Containers, Relational Databases, IAM, Billing,
 Observability, Object Storage, Container Registry, Block Storage, Instances and
-File Storage. scwpod never modifies anything. A tab whose permission is
-missing shows the error and the rest keep working.
+File Storage. A tab whose permission is missing shows the error and the rest
+keep working.
+
+scwpod changes nothing unless you ask: `R` in a detail restarts a container
+(redeploy), a database or an Instance (reboot), after a y/n confirmation.
+Restarting needs `ContainersFullAccess`, `RelationalDatabasesFullAccess` or
+`InstancesFullAccess` (or `AllProductsFullAccess`) in the resource's project.
+scwpod reads the key's IAM policies (including those of its groups) and greys
+out the restart button where the permission is missing; if it cannot read IAM
+(no `IAMReadOnly`), the button stays enabled and the API decides.
 
 Object Storage buckets are listed over the S3 protocol with the same API key,
 once per project and region, by appending `@<project ID>` to the access key;
@@ -130,6 +138,7 @@ scwpod query 'avg by (resource_name) (serverless_container_cpu_usage_ratio)'
 | `↑` `↓` | move in table (crosses into the next table on the Overview) / scroll detail |
 | `enter` | open detail of the selected row |
 | `esc` / `←` | back from detail |
+| `R` | restart the container or database, or reboot the Instance, shown in the detail (asks y/n; greyed out without permission or in a state that cannot restart) |
 | `r` | refresh everything |
 | `a` | toggle auto-refresh of the current tab (Overview, Projects, Instances, Containers, Databases: every 1 min; Storage, Users, Billing: every 5 min). On by default only for Overview |
 | `T` | create missing Cockpit tokens (Overview) |

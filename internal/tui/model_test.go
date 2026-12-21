@@ -17,6 +17,7 @@ import (
 
 type fakeFetcher struct {
 	createdTokens *[]core.ProjectRegion
+	restarted     *[]string // IDs of restarted resources
 }
 
 func (fakeFetcher) Projects(context.Context) ([]core.Project, error) {
@@ -129,6 +130,27 @@ func (f fakeFetcher) CreateCockpitTokens(_ context.Context, scopes []core.Projec
 		*f.createdTokens = append(*f.createdTokens, scopes...)
 	}
 	return nil
+}
+
+func (fakeFetcher) Permissions(context.Context) (core.Permissions, error) {
+	return core.Permissions{}, errors.New("permission denied")
+}
+
+func (f fakeFetcher) restart(id string) error {
+	if f.restarted != nil {
+		*f.restarted = append(*f.restarted, id)
+	}
+	return nil
+}
+
+func (f fakeFetcher) RestartContainer(_ context.Context, c core.Container) error {
+	return f.restart(c.ID)
+}
+func (f fakeFetcher) RestartDatabase(_ context.Context, d core.Database) error {
+	return f.restart(d.ID)
+}
+func (f fakeFetcher) RestartInstance(_ context.Context, in core.Instance) error {
+	return f.restart(in.ID)
 }
 
 // loaded returns a model with all fake data delivered.

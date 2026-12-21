@@ -29,6 +29,12 @@ type Fetcher interface {
 	GrafanaURLs(ctx context.Context, projectIDs []string) (map[string]string, error)
 	// CreateCockpitTokens creates read-only metrics tokens; it changes the account.
 	CreateCockpitTokens(ctx context.Context, scopes []core.ProjectRegion) error
+	// Permissions reads what the API key may do, to grey out actions.
+	Permissions(ctx context.Context) (core.Permissions, error)
+	// Restart actions change the resource.
+	RestartContainer(ctx context.Context, c core.Container) error
+	RestartDatabase(ctx context.Context, d core.Database) error
+	RestartInstance(ctx context.Context, in core.Instance) error
 }
 
 const fetchTimeout = 30 * time.Second
@@ -81,6 +87,7 @@ type Model struct {
 	metrics    resource[core.Metrics]
 	tokens     resource[tokensCreated]
 	grafana    resource[map[string]string] // Grafana URL per project ID
+	perms      resource[core.Permissions]
 
 	auto        [tabCount]bool      // auto-refresh per tab
 	lastRefresh [tabCount]time.Time // when each tab's data was last requested
@@ -120,6 +127,7 @@ func (m *Model) refresh() tea.Cmd {
 	m.storage.loading = true
 	m.users.loading = true
 	m.billing.loading = true
+	m.perms.loading = true
 	now := m.now()
 	period := core.CurrentPeriod(now)
 	for t := range m.lastRefresh {
@@ -132,6 +140,7 @@ func (m *Model) refresh() tea.Cmd {
 		fetch(m.svc.Instances),
 		fetch(m.svc.Storage),
 		fetch(m.svc.Users),
+		fetch(m.svc.Permissions),
 		fetch(func(ctx context.Context) (core.Billing, error) { return m.svc.Billing(ctx, period, now) }),
 	)
 }
@@ -173,6 +182,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case fetched[map[string]string]:
 		set(&m.grafana, msg)
+	case fetched[core.Permissions]:
+		// Unknown permissions (no IAM read access) leave actions enabled;
+		// the API then decides, so the error is not shown.
+		set(&m.perms, msg)
+	case actionDone:
+		follow = m.onActionDone(msg)
 	case fetched[[]core.Project]:
 		set(&m.projects, msg)
 		m.markUpdated(tabProjects)
@@ -203,7 +218,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			follow = m.fetchMetrics()
 		}
 	case autoTickMsg:
-		follow = tea.Batch(m.onAutoTick(), autoTick())
+		follow = tea.Batch(m.onAutoTick(), m.pollRestart(), autoTick())
 	case fetched[[]core.StorageItem]:
 		set(&m.storage, msg)
 		m.markUpdated(tabStorage)

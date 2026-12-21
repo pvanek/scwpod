@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/pvanek/scwpod/internal/core"
 )
@@ -22,8 +23,9 @@ var (
 
 // detailView is the full-screen detail of one table row.
 type detailView struct {
-	item any // core.Project, core.Container, core.Database, core.Instance, core.StorageItem, core.User or core.SpendLine
-	vp   viewport.Model
+	item   any // core.Project, core.Container, core.Database, core.Instance, core.StorageItem, core.User or core.SpendLine
+	vp     viewport.Model
+	action actionState
 }
 
 func (m *Model) openDetail() {
@@ -54,6 +56,7 @@ func (m *Model) syncDetail() {
 			}
 		}
 	}
+	m.settleRestart()
 	m.detail.vp.SetWidth(max(m.width, 20))
 	m.detail.vp.SetHeight(max(m.height-4, 3)) // tabs, scope, title, footer
 	m.detail.vp.SetContent(m.detailBody(m.detail.item))
@@ -62,7 +65,13 @@ func (m *Model) syncDetail() {
 // handleDetailKey handles keys while a detail is open. Keys that switch the
 // tab or project close the detail and are then handled as usual.
 func (m *Model) handleDetailKey(msg tea.KeyPressMsg) tea.Cmd {
+	if m.detail.action.confirm {
+		return m.confirmKey(msg.String())
+	}
 	switch k := msg.String(); k {
+	case "R":
+		m.pressRestart()
+		return nil
 	case "esc", "backspace", "left", "h":
 		m.detail = nil
 		return nil
@@ -92,15 +101,22 @@ func (m *Model) handleDetailKey(msg tea.KeyPressMsg) tea.Cmd {
 func (m Model) renderDetail() string {
 	title, _ := detailTitle(m.detail.item)
 	titleLine := activeTab.Render(title)
+	if a := m.actionLine(); a != "" {
+		titleLine += "  " + a
+	}
 	if m.openErr != nil {
 		titleLine += " " + errStyle.Render("⚠ "+m.openErr.Error())
+	}
+	hints := "F1 help · esc back · ↑/↓ scroll · m open metrics · l open logs"
+	if a, ok := m.restartFor(m.detail.item); ok {
+		hints += " · R " + a.label
 	}
 	return strings.Join([]string{
 		m.tabsLine(),
 		m.scopeLine(),
-		titleLine,
+		ansi.Truncate(titleLine, max(m.width, 20), "…"),
 		m.detail.vp.View(),
-		m.statusBar("F1 help · esc back · ↑/↓ scroll · m open metrics · l open logs · r refresh"),
+		m.statusBar(hints + " · r refresh"),
 	}, "\n")
 }
 

@@ -24,6 +24,7 @@ var keyHelp = []struct{ keys, desc string }{
 	{"", "Actions"},
 	{"m", "open the metrics dashboard of the selected container or database in the browser"},
 	{"l · L", "open its logs in the browser"},
+	{"R", "restart the container or database, or reboot the Instance, of the open detail (asks y/n); greyed out without the permission"},
 	{"r", "refresh everything"},
 	{"a", "toggle auto-refresh of the current tab"},
 	{"T", "create missing read-only Cockpit tokens (Overview)"},
